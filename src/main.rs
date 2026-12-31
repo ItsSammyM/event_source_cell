@@ -1,115 +1,102 @@
+mod event_source_cell;
+mod event_source_puller;
+
+use event_source_cell::*;
+
+use crate::event_source_puller::EventSourcePuller;
+
 fn main() {
     println!("Hello, world!");
 
-    // let mut ledger = LazyLedger::<Vec<u8>>::from_value(vec![]);
-    // ledger.push(|mut val: Vec<u8>|{val.push(0);val});
-    // ledger.push(|mut val: Vec<u8>|{val.push(10);val});
-    // ledger.push(|mut val: Vec<u8>|{val.push(0);val});
-    // let bytes = ledger.get();
-    // println!("{:?}", bytes);
-    // let bytes = ledger.get();
-    // println!("{:?}", bytes);
-    // ledger.push(|mut val: Vec<u8>|{val.push(0);val});
-    // let bytes = ledger.get();
-    // println!("{:?}", bytes);
+    let mut ledger = EventSourceCell::<Vec<u8>>::from_value(vec![]);
+
+    ledger
+        .push(|mut val: Vec<u8>|{val.push(0);val})
+        .push(|mut val: Vec<u8>|{val.push(10);val})
+        .push(|mut val: Vec<u8>|{val.push(0);val});
+
+    let bytes = ledger.get();
+    println!("{:?}", bytes);
+    let bytes = ledger.get();
+    println!("{:?}", bytes);
+    ledger.push(|mut val: Vec<u8>|{val.remove(1);val});
+    let bytes = ledger.get();
+    println!("{:?}", bytes);
 
 
-    let mut ledger =
-        EventSourcing::<MyVal>::new(test);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    
+    type PlayerIndex = usize;
+    struct Player{framed: bool, doused: bool}
+    struct Game<'a>{
+        players: &'a [Player]
+    }
+
+    let game = Game{players: &[
+        Player{framed: false, doused: false},
+        Player{framed: true, doused: true},
+        Player{framed: false, doused: true}
+    ]};
+
+
+
+
+    let mut sus_aura_fn = EventSourceCell::<Box<dyn Fn(&Game, PlayerIndex)->bool>>::new(||Box::new(|_: &Game, _: PlayerIndex|false));
+
+    sus_aura_fn
+
+        //framer
+        .push(|sus_aura_fn|{
+
+            Box::new(move |game: &Game, player: PlayerIndex|game.players[player].framed || sus_aura_fn(game, player))
         
-    ledger.push(|output: MyVal<'static>|{
-        let new_function: MyVal = Box::new(move |x|x + output.stuff(x));
-        new_function
-    }); 
-    ledger.push(testicles); 
-    let x = ledger.get();
-    println!("0 {}", x.stuff(0));
-    println!("1 {}", x.stuff(1));
-    println!("2 {}", x.stuff(2));
-    println!("3 {}", x.stuff(3));
-}
-fn testicles(value: MyVal<'static>)->MyVal<'static>{
-    value
-}
+        })
 
-trait MyValTrait{
-    fn stuff(&self, x: u8)->u8;
-}
-impl<F: Fn(u8)->u8> MyValTrait for F{
-    fn stuff(&self, x: u8)->u8 {
-        (self)(x)
-    }
-}
-type MyVal<'a> = Box<dyn MyValTrait + 'a>;
+        //arsonist
+        .push(|previous|{
+            Box::new(move |game: &Game, player: PlayerIndex|game.players[player].doused || previous(game, player))
+        });
 
-fn test<'a>()->MyVal<'a>{
-    Box::new(ident)
-}
-fn ident(x: u8)->u8{
-    x
-}
+    println!("A: {}, B: {}, C: {}",
+        sus_aura_fn.get()(&game, 0),
+        sus_aura_fn.get()(&game, 1),
+        sus_aura_fn.get()(&game, 2),
+    );
 
 
 
 
-type LedgerEvent<'a, Value> =
-    Box<dyn Fn(Value) -> Value + 'a>;
+    let mut player_a_sus = EventSourcePuller::<bool>::from_value(false);
+    let mut player_b_sus = EventSourcePuller::<bool>::from_value(false);
+    let mut player_c_sus = EventSourcePuller::<bool>::from_value(false);
 
-struct EventSourcing<'a, Value> {
-    starting: Box<dyn Fn() -> Value + 'a>,
-    events: Vec<LedgerEvent<'a, Value>>,
-    cache: Option<Value>,
-}
-
-impl<'a, Value> EventSourcing<'a, Value> {
-    fn new<F>(starting: F) -> Self
-        where
-            F: Fn() -> Value + 'a,
-    {
-        Self {
-            starting: Box::new(starting),
-            events: Vec::new(),
-            cache: None,
+    struct Framer{player: PlayerIndex}
+    impl Framer {
+        fn give_sus_aura(&self, game: &Game, player: PlayerIndex, previous: bool) -> bool {
+            previous || game.players[player].framed
         }
     }
-    fn push<F>(&mut self, function: F)
-        where
-            F: Fn(Value) -> Value + 'a,
-    {
-        self.events.push(Box::new(function));
-        self.invalidate_cache()
-    }
 
-    fn calculate(&self) -> Value {
-        self.events.iter().fold(
-            (self.starting)(),
-            |value, function| function(value),
-        )
-    }
 
-    fn get(&mut self) -> &Value {
-        if self.cache.is_none() {
-            self.cache = Some(self.calculate());
-        }
 
-        self.cache.as_ref().unwrap()
-    }
 
-    fn invalidate_cache(&mut self) {
-        self.cache = None;
-    }
 
-    fn len(&self) -> usize {
-        self.events.len()
-    }
-    fn is_empty(&self) -> bool {
-        self.events.is_empty()
-    }
-}
 
-/// Convenience constructor for values that implement Clone.
-impl<'a, Value: Clone + 'a> EventSourcing<'a, Value> {
-    fn from_value(value: Value) -> Self {
-        Self::new(move || value.clone())
-    }
 }
